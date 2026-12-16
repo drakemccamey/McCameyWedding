@@ -19,6 +19,10 @@ export async function POST(request: Request) {
     .select("id")
     .eq("invite_code", query.toUpperCase())
     .maybeSingle();
+  if (byCode.error) {
+    console.error("RSVP lookup failed", byCode.error);
+    return NextResponse.json({ error: setupMessage }, { status: 503 });
+  }
   householdId = byCode.data?.id ?? null;
 
   if (!householdId) {
