@@ -1,3 +1,8 @@
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { getAdminUser } from "@/lib/supabase-auth";
+import AdminSignOut from "@/components/AdminSignOut";
+
 const modules = [
   ["Guests & RSVPs", "Households, plus-ones, meals, dietary needs, contact info, room-booking status, import/export, and private notes."],
   ["Registry & Gifts", "Cash funds, Stripe and Venmo contributions, gift messages, totals, and thank-you tracking."],
@@ -7,7 +12,10 @@ const modules = [
   ["Guest Communication", "Announcements, RSVP confirmations, deadline reminders, and emails to guests who have not responded."],
 ];
 
-export default function AdminPage() {
+export default async function AdminPage() {
+  await connection();
+  const adminUser = await getAdminUser();
+  if (!adminUser) redirect("/admin/login");
   const setup = [
     ["Supabase database", Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SECRET_KEY)],
     ["Stripe card gifts", Boolean(process.env.STRIPE_SECRET_KEY)],
@@ -23,10 +31,10 @@ export default function AdminPage() {
       <h1>Wedding Admin</h1>
       <p className="section-copy" style={{ marginLeft: 0, textAlign: "left" }}>
         This is the control center for guests, RSVPs, gifts, budget, planning,
-        website content, and guest communication. Admin login and live data turn
-        on once Supabase is connected.
+        website content, and guest communication. Signed in as {adminUser.email}.
       </p>
 
+      <div className="hero-actions" style={{ justifyContent: "flex-start" }}><AdminSignOut /></div>
       <div className="admin-grid">
         {modules.map(([title, description]) => (
           <article className="card" key={title}>

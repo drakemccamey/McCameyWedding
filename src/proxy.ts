@@ -11,7 +11,8 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/unlock") ||
     pathname.startsWith("/api/unlock") ||
     pathname.startsWith("/api/stripe/webhook") ||
-    pathname.startsWith("/admin")
+    pathname.startsWith("/admin") ||
+    pathname.startsWith("/auth")
   ) {
     return NextResponse.next();
   }
