@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { sendAdminNotification } from "@/lib/email";
 import { getSupabaseAdmin, setupMessage } from "@/lib/supabase-server";
 
 const schema = z.object({
@@ -22,5 +23,9 @@ export async function POST(request: Request) {
   });
 
   if (error) return NextResponse.json({ error: "We could not save that song request." }, { status: 500 });
+
+  await sendAdminNotification(`New song request from ${parsed.data.guestName}`, [
+    `${parsed.data.guestName} requested "${parsed.data.songTitle}"${parsed.data.artist ? ` by ${parsed.data.artist}` : ""}.`,
+  ]).catch(() => ({ sent: false }));
   return NextResponse.json({ ok: true });
 }

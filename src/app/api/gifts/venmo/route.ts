@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { sendAdminNotification } from "@/lib/email";
 import { funds } from "@/lib/site";
 import { getSupabaseAdmin, setupMessage } from "@/lib/supabase-server";
 
@@ -32,5 +33,15 @@ export async function POST(request: Request) {
   });
 
   if (error) return NextResponse.json({ error: "We could not record that gift note." }, { status: 500 });
+
+  await sendAdminNotification(
+    `New Venmo gift note: $${parsed.data.amount.toFixed(2)} from ${parsed.data.donorName}`,
+    [
+      `${parsed.data.donorName} left a Venmo gift note for $${parsed.data.amount.toFixed(2)} to the ${fund.name}.`,
+      ...(parsed.data.message ? [`Message: "${parsed.data.message}"`] : []),
+      ...(parsed.data.donorEmail ? [`Donor email: ${parsed.data.donorEmail}`] : []),
+      "Venmo gifts need manual confirmation in the admin dashboard once the payment lands.",
+    ],
+  ).catch(() => ({ sent: false }));
   return NextResponse.json({ ok: true, venmoHandle: process.env.NEXT_PUBLIC_VENMO_HANDLE || "" });
 }

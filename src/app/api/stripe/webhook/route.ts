@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
+import { sendAdminNotification } from "@/lib/email";
 import { getSupabaseAdmin } from "@/lib/supabase-server";
 
 export async function POST(request: Request) {
@@ -24,10 +25,29 @@ export async function POST(request: Request) {
     const session = event.data.object as Stripe.Checkout.Session;
     const supabase = getSupabaseAdmin();
     if (supabase) {
+      const { data: existing } = await supabase
+        .from("gifts")
+        .select("status")
+        .eq("stripe_checkout_session_id", session.id)
+        .maybeSingle();
       await supabase
         .from("gifts")
         .update({ status: "confirmed", confirmed_at: new Date().toISOString() })
         .eq("stripe_checkout_session_id", session.id);
+      if (existing?.status !== "confirmed") {
+        const meta = session.metadata ?? {};
+        const amount = meta.giftAmountCents
+          ? `$${(Number(meta.giftAmountCents) / 100).toFixed(2)}`
+          : session.amount_total
+            ? `$${(session.amount_total / 100).toFixed(2)}`
+            : "A gift";
+        await sendAdminNotification(`New card gift: ${amount} from ${meta.donorName || "a guest"}`, [
+          `${meta.donorName || "A guest"} just gave ${amount} by card${meta.fundSlug ? ` to the ${meta.fundSlug.replace(/-/g, " ")}` : ""}.`,
+          ...(meta.message ? [`Message: "${meta.message}"`] : []),
+          ...(meta.donorEmail ? [`Donor email: ${meta.donorEmail}`] : []),
+          "Payment is confirmed in Stripe and recorded in the admin dashboard.",
+        ]).catch(() => ({ sent: false }));
+      }
     }
   }
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { sendRsvpConfirmation } from "@/lib/email";
+import { sendAdminNotification, sendRsvpConfirmation } from "@/lib/email";
 import { getSupabaseAdmin, setupMessage } from "@/lib/supabase-server";
 
 const schema = z.object({
@@ -68,5 +68,24 @@ export async function POST(request: Request) {
   }
 
   await sendRsvpConfirmation(email, household.name).catch(() => ({ sent: false }));
+
+  const [{ data: guestRows }, { data: eventRows }] = await Promise.all([
+    supabase.from("guests").select("id,first_name,last_name").eq("household_id", householdId),
+    supabase.from("events").select("id,name"),
+  ]);
+  const guestName = new Map((guestRows ?? []).map((g) => [g.id, `${g.first_name} ${g.last_name}`.trim()]));
+  const eventName = new Map((eventRows ?? []).map((e) => [e.id, e.name]));
+  const summary = responses.map((r) => {
+    const who = guestName.get(r.guestId) || "A guest";
+    const what = eventName.get(r.eventId) || "an event";
+    const meal = r.mealChoice ? ` Meal: ${r.mealChoice}.` : "";
+    const dietary = r.dietaryRestrictions ? ` Dietary: ${r.dietaryRestrictions}.` : "";
+    return `${who} — ${what}: ${r.attending ? "attending" : "declined"}.${meal}${dietary}`;
+  });
+  await sendAdminNotification(`New RSVP: ${household.name}`, [
+    `${household.name} just submitted their RSVP.`,
+    ...summary,
+    `Contact: ${email}${phone ? `, ${phone}` : ""}`,
+  ]).catch(() => ({ sent: false }));
   return NextResponse.json({ ok: true });
 }
